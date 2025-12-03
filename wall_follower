@@ -1,0 +1,74 @@
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import String
+from std_msgs.msg import Float64
+from std_msgs.msg import Int32
+import serial
+import cv2
+import numpy as np
+
+class wall_follower_node(Node):
+	def __init__(self):
+		super().__init__('wall_follower_node')
+		#self.publisher_ = self.create_publisher(String, 'ultrasound_topic', 10)
+		self.publisher_ = self.create_publisher(Int32, 'micro_ros_algorri_subscriber', 10)
+		self.serial_port = serial.Serial('/dev/ttyACM0', 9600, timeout = 2)
+		timer_period = 0.1 # seconds
+		self.timer = self.create_timer(timer_period, self.timer_callback)
+		self.i = 0
+
+	def timer_callback(self):
+		if (self.serial_port.in_waiting > 0):
+			data_line = self.serial_port.readline().decode('ascii').strip()
+			parts = data_line.split(',')
+			
+			# Store current readings
+			self.current_distance = float(parts[0])
+			self.current_angle = int(parts[1])
+			
+			# Update robot direction
+			self.robot_direction()
+			
+			msg = Int32()
+			#msg = String()
+			msg.data = self.direction
+			self.publisher_.publish(msg)
+			self.get_logger().info('Publishing: "%d"' % self.direction)
+	
+	def robot_direction(self):
+		self.dist_angle_0 = 0
+		self.dist_angle_90 = 0
+		self.dist_angle_180 = 0
+		self.direction = ""
+		
+		#Assign distances based on current angle
+		if (self.current_angle == 0):
+			self.dist_angle_0 = self.current_distance
+		elif (self.current_angle == 90):
+			self.dist_angle_90 = self.current_distance
+		elif (self.current_angle == 180):
+			self.dist_angle_180 = self.current_distance
+			
+		if (0 < self.dist_angle_90 < 30):
+			#self.direction = "forwards"
+			self.direction = 1
+		elif (0 < self.dist_angle_0 < 30):
+			#self.direction = "right"
+			self.direction = 2
+		elif (0 < self.dist_angle_180 < 30):
+			#self.direction = "left"
+			self.direction = 3
+		else:
+			self.direction = 0
+		#elif self.direction = "stop"
+
+def main(args=None):
+	rclpy.init(args=args)
+	follower_node = wall_follower_node()
+	rclpy.spin(follower_node)
+	follower_node.destroy_node()
+	rclpy.shutdown()
+	cv2.destroyAllWindows()  # Close all OpenCV windows
+
+if __name__ == '__main__':
+    main()
